@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<title>내 미국주식</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#f3f4f1;--panel:#fff;--ink:#1b2128;--muted:#66707a;--line:#dde0dc;
+  --accent:#1f4fa8;--up:#d0312d;--up-soft:#fbe7e6;--down:#1f5fd0;--down-soft:#e5edfb;
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12161b;--panel:#1a2027;--ink:#e7eaee;--muted:#9aa3ad;--line:#2b333c;
+  --accent:#7fa6ee;--up:#ff6b63;--up-soft:#3a1f1d;--down:#6ea2ff;--down-soft:#1b2a44;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px;display:grid;gap:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:22px;margin:0}
+.status{font-family:var(--mono);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.live{background:#2bb673;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot.live{animation:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.label{font-size:12px;letter-spacing:.06em;color:var(--muted)}
+.total{display:grid;gap:4px}
+.total .big{font-size:32px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.total .krw{font-family:var(--mono);color:var(--muted);font-size:14px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.stat{padding:10px 12px;border-radius:4px;background:var(--bg)}
+.stat b{display:block;font-family:var(--mono);font-size:17px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.up{color:var(--up)}.down{color:var(--down)}
+.rows{display:grid;gap:8px}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.row summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 14px}
+.row summary::-webkit-details-marker{display:none}
+.sym{font-family:var(--mono);font-weight:500;font-size:16px}
+.qty{font-size:12px;color:var(--muted)}
+.px{font-family:var(--mono);font-size:16px;text-align:right;font-variant-numeric:tabular-nums;transition:background .6s}
+.px.flash-up{background:var(--up-soft)}.px.flash-down{background:var(--down-soft)}
+.chg{font-family:var(--mono);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.pl{grid-column:1/-1;display:flex;justify-content:space-between;font-size:13px;font-family:var(--mono);border-top:1px dashed var(--line);padding-top:6px;margin-top:2px}
+.detail{padding:0 14px 14px;display:grid;gap:10px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.metrics div{background:var(--bg);border-radius:4px;padding:8px 10px}
+.metrics b{display:block;font-family:var(--mono);font-size:14px}
+.metrics span{font-size:11px;color:var(--muted)}
+.range{height:6px;background:var(--line);border-radius:3px;position:relative}
+.range i{position:absolute;top:-3px;width:3px;height:12px;background:var(--ink);border-radius:1px}
+.rangelbl{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a{color:var(--accent)}
+button,input{font:inherit}
+button{font-size:14px;padding:8px 14px;border-radius:4px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+button.danger{color:var(--up)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+form{display:grid;gap:10px}
+.fields{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px}
+.fields label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);font-family:var(--mono);font-size:15px}
+.empty{text-align:center;color:var(--muted);padding:28px 12px;border:1px dashed var(--line);border-radius:6px}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.note{font-size:12px;color:var(--muted)}
+.err{color:var(--up);font-size:13px;min-height:1em}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:480px){.fields{grid-template-columns:1fr 1fr}.fields label:first-child{grid-column:1/-1}.total .big{font-size:28px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>내 미국주식</h1>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">연결 전</span></div>
+  </header>
+
+  <section class="card" id="keyCard" hidden>
+    <form id="keyForm">
+      <div class="label">처음 한 번 · Finnhub API 키</div>
+      <input id="keyInput" type="password" autocomplete="off" placeholder="API Key 붙여넣기" required>
+      <div class="note">키는 이 폰 브라우저에만 저장돼요. <a href="https://finnhub.io/register" target="_blank" rel="noopener">finnhub.io 무료 가입</a></div>
+      <div><button class="primary" type="submit">저장</button></div>
+    </form>
+  </section>
+
+  <section class="card total" id="totalCard">
+    <div class="label">평가금액</div>
+    <div class="big" id="tValue">$0.00</div>
+    <div class="krw" id="tValueKrw">₩0 · 환율 불러오는 중</div>
+    <div class="stats">
+      <div class="stat"><span>오늘 손익</span><b id="tDay">—</b></div>
+      <div class="stat"><span>총 손익</span><b id="tAll">—</b></div>
+    </div>
+  </section>
+
+  <div class="rows" id="rows"></div>
+
+  <section class="card">
+    <form id="addForm">
+      <div class="label" id="formTitle">종목 추가</div>
+      <div class="fields">
+        <label>티커<input id="fSym" placeholder="AAPL" autocapitalize="characters" required></label>
+        <label>수량<input id="fQty" type="number" step="any" min="0" inputmode="decimal" placeholder="10" required></label>
+        <label>평균 단가($)<input id="fAvg" type="number" step="any" min="0" inputmode="decimal" placeholder="180.50" required></label>
+      </div>
+      <div class="toolbar"><button class="primary" type="submit" id="addBtn">추가</button><button type="button" id="cancelEdit" hidden>취소</button></div>
+      <div class="err" id="err" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <div class="toolbar">
+    <button type="button" id="refresh">지금 새로고침</button>
+    <button type="button" id="resetKey">API 키 바꾸기</button>
+  </div>
+  <p class="note">시세: Finnhub(실시간 체결가) · 환율: open.er-api.com(하루 1회 갱신) · 상승 빨강, 하락 파랑. 보유 종목은 이 기기에만 저장돼요.</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+let key=store.get('fh_key','');
+let holdings=store.get('holdings',[]); // [{sym,qty,avg}]
+const quotes={}; // sym -> {c,pc}
+const metrics={}; // sym -> {...}
+let krw=null, ws=null, editing=null;
+
+const usd=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const won=n=>(n<0?'-':'')+'₩'+Math.round(Math.abs(n)).toLocaleString('ko-KR');
+const pct=n=>(n>0?'+':'')+n.toFixed(2)+'%';
+const signed=n=>(n>0?'+':'')+usd(n);
+const cls=n=>n>0?'up':n<0?'down':'';
+const save=()=>store.set('holdings',holdings);
+
+function status(text,live){$('statusText').textContent=text;$('dot').classList.toggle('live',!!live)}
+
+async function fh(path){
+  const r=await fetch('https://finnhub.io/api/v1/'+path+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(key));
+  if(r.status===401||r.status===403) throw new Error('키 오류');
+  if(r.status===429) throw new Error('호출 한도 초과');
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+async function loadQuote(sym){
+  try{const q=await fh('quote?symbol='+sym); if(q&&q.c){quotes[sym]={c:q.c,pc:q.pc}} else quotes[sym]={c:null,pc:null,missing:true}}
+  catch(e){status(e.message,false)}
+}
+async function loadMetric(sym){
+  if(metrics[sym]) return;
+  try{const m=await fh('stock/metric?symbol='+sym+'&metric=all'); metrics[sym]=m.metric||{}}catch(e){}
+}
+async function loadFx(){
+  try{const r=await fetch('https://open.er-api.com/v6/latest/USD');const j=await r.json();krw=j.rates&&j.rates.KRW||null}catch(e){}
+  render();
+}
+async function refreshAll(){
+  if(!key||!holdings.length){render();return}
+  status('불러오는 중',false);
+  await Promise.all(holdings.map(h=>loadQuote(h.sym)));
+  render();
+  try{const s=await fh('stock/market-status?exchange=US');marketText=s.isOpen?'장 열림':(s.session==='pre-market'?'프리마켓':s.session==='post-market'?'애프터마켓':'장 마감')}catch(e){}
+  connectWs();
+}
+let marketText='';
+
+function connectWs(){
+  if(!key||!holdings.length) return;
+  if(ws&&ws.readyState<=1){holdings.forEach(h=>ws.readyState===1&&ws.send(JSON.stringify({type:'subscribe',symbol:h.sym})));return}
+  ws=new WebSocket('wss://ws.finnhub.io?token='+encodeURIComponent(key));
+  ws.onopen=()=>{holdings.forEach(h=>ws.send(JSON.stringify({type:'subscribe',symbol:h.sym})));status('실시간 · '+(marketText||'연결됨'),true)};
+  ws.onmessage=e=>{
+    let m;try{m=JSON.parse(e.data)}catch(_){return}
+    if(m.type!=='trade'||!m.data) return;
+    const last={};m.data.forEach(t=>last[t.s]=t.p);
+    for(const s in last){const q=quotes[s]||(quotes[s]={pc:null});const prev=q.c;q.c=last[s];flash(s,prev,q.c)}
+    render(true);
+  };
+  ws.onclose=()=>{status('재연결 대기',false);setTimeout(()=>{if(document.visibilityState==='visible')connectWs()},5000)};
+  ws.onerror=()=>{};
+}
+const flashes={};
+function flash(s,a,b){if(a==null||a===b)return;flashes[s]=b>a?'flash-up':'flash-down';setTimeout(()=>{delete flashes[s];const el=document.querySelector('[data-px="'+s+'"]');if(el)el.classList.remove('flash-up','flash-down')},700)}
+
+function render(){
+  $('keyCard').hidden=!!key;
+  let value=0,cost=0,day=0,haveDay=false;
+  holdings.forEach(h=>{const q=quotes[h.sym];const c=q&&q.c;if(c){value+=c*h.qty;cost+=h.avg*h.qty;if(q.pc){day+=(c-q.pc)*h.qty;haveDay=true}}});
+  const all=value-cost;
+  $('tValue').textContent=usd(value);
+  $('tValueKrw').textContent=krw?won(value*krw)+' · $1 = ₩'+krw.toFixed(1):'환율 불러오는 중';
+  const dayBase=value-day;
+  $('tDay').innerHTML=haveDay?`<span class="${cls(day)}">${signed(day)} (${pct(dayBase?day/dayBase*100:0)})</span>`:'—';
+  $('tAll').innerHTML=cost?`<span class="${cls(all)}">${signed(all)} (${pct(all/cost*100)})</span>`+(krw?`<br><span class="${cls(all)}" style="font-size:13px">${(all>0?'+':'')+won(all*krw)}</span>`:''):'—';
+
+  const rows=$('rows');
+  if(!holdings.length){rows.innerHTML=`<div class="empty"><b>아직 종목이 없어요</b>아래에 티커·수량·평균 단가를 넣으면 실시간으로 손익을 계산해요.</div>`;return}
+  const open=new Set([...rows.querySelectorAll('details[open]')].map(d=>d.dataset.sym));
+  rows.innerHTML=holdings.map((h,i)=>{
+    const q=quotes[h.sym]||{};const c=q.c;
+    const d=c&&q.pc?c-q.pc:null;const dp=d!=null?d/q.pc*100:null;
+    const pl=c?(c-h.avg)*h.qty:null;const plp=c?(c/h.avg-1)*100:null;
+    const m=metrics[h.sym]||{};const hi=m['52WeekHigh'],lo=m['52WeekLow'];
+    const pos=c&&hi&&lo&&hi>lo?Math.min(100,Math.max(0,(c-lo)/(hi-lo)*100)):null;
+    const pe=m.peTTM??m.peBasicExclExtraTTM;const cap=m.marketCapitalization;
+    return `<details class="row" data-sym="${h.sym}" ${open.has(h.sym)?'open':''}>
+      <summary>
+        <div><div class="sym">${h.sym}</div><div class="qty">${h.qty}주 · 평단 ${usd(h.avg)}</div></div>
+        <div><div class="px ${flashes[h.sym]||''}" data-px="${h.sym}">${c?usd(c):(q.missing?'티커 확인':'…')}</div>
+        <div class="chg ${cls(d)}">${d!=null?(d>0?'▲':d<0?'▼':'')+' '+Math.abs(d).toFixed(2)+' ('+pct(dp)+')':''}</div></div>
+        <div class="pl"><span>평가 ${c?usd(c*h.qty):'—'}</span><span class="${cls(pl)}">${pl!=null?signed(pl)+' ('+pct(plp)+')':''}</span></div>
+      </summary>
+      <div class="detail">
+        <div class="metrics">
+          <div><span>PER(TTM)</span><b>${pe!=null?pe.toFixed(1):'—'}</b></div>
+          <div><span>시가총액</span><b>${cap?'$'+(cap/1000).toFixed(1)+'B':'—'}</b></div>
+          <div><span>배당수익률</span><b>${m.dividendYieldIndicatedAnnual!=null?m.dividendYieldIndicatedAnnual.toFixed(2)+'%':'—'}</b></div>
+          <div><span>베타</span><b>${m.beta!=null?m.beta.toFixed(2):'—'}</b></div>
+        </div>
+        ${pos!=null?`<div><div class="label" style="margin-bottom:6px">52주 범위 중 현재 위치</div><div class="range"><i style="left:calc(${pos}% - 1px)"></i></div><div class="rangelbl"><span>${usd(lo)}</span><span>${usd(hi)}</span></div></div>`:''}
+        <div class="links">
+          <a href="https://finance.yahoo.com/quote/${h.sym}" target="_blank" rel="noopener">야후 파이낸스</a>
+          <a href="https://finviz.com/quote.ashx?t=${h.sym}" target="_blank" rel="noopener">Finviz</a>
+          <a href="https://www.tradingview.com/symbols/${h.sym}/" target="_blank" rel="noopener">TradingView</a>
+          <span style="flex:1"></span>
+          <button type="button" data-edit="${i}">수정</button>
+          <button type="button" class="danger" data-del="${i}">삭제</button>
+        </div>
+      </div>
+    </details>`}).join('');
+}
+
+$('rows').addEventListener('toggle',e=>{const d=e.target;if(d.open&&key){loadMetric(d.dataset.sym).then(render)}},true);
+$('rows').addEventListener('click',e=>{
+  const del=e.target.dataset.del,ed=e.target.dataset.edit;
+  if(del!=null){
+    const b=e.target;
+    if(b.dataset.armed){const s=holdings[del].sym;holdings.splice(del,1);save();if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'unsubscribe',symbol:s}));render()}
+    else{b.dataset.armed='1';b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='삭제'}},3000)}
+  }
+  if(ed!=null){const h=holdings[ed];editing=+ed;$('fSym').value=h.sym;$('fQty').value=h.qty;$('fAvg').value=h.avg;$('addBtn').textContent='저장';$('formTitle').textContent='종목 수정';$('cancelEdit').hidden=false;$('fSym').focus()}
+});
+function resetForm(){editing=null;$('addForm').reset();$('addBtn').textContent='추가';$('formTitle').textContent='종목 추가';$('cancelEdit').hidden=true;$('err').textContent=''}
+$('cancelEdit').onclick=resetForm;
+$('addForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const sym=$('fSym').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g,'');
+  const qty=parseFloat($('fQty').value),avg=parseFloat($('fAvg').value);
+  if(!sym||!(qty>0)||!(avg>0)){$('err').textContent='티커, 수량, 평균 단가를 모두 넣어 주세요.';return}
+  const dup=holdings.findIndex(h=>h.sym===sym);
+  if(editing!=null){holdings[editing]={sym,qty,avg}}
+  else if(dup>=0){$('err').textContent=sym+'는 이미 있어요. 목록에서 수정을 눌러 주세요.';return}
+  else holdings.push({sym,qty,avg});
+  save();resetForm();render();
+  if(key){await loadQuote(sym);render();connectWs()}
+});
+$('keyForm').addEventListener('submit',e=>{e.preventDefault();key=$('keyInput').value.trim();store.set('fh_key',key);$('keyInput').value='';if(ws){ws.onclose=null;ws.close();ws=null}refreshAll()});
+$('resetKey').onclick=()=>{key='';store.set('fh_key','');if(ws){ws.onclose=null;ws.close();ws=null}status('연결 전',false);render();$('keyInput').focus()};
+$('refresh').onclick=refreshAll;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAll()});
+setInterval(()=>{if(document.visibilityState==='visible'&&key)Promise.all(holdings.map(h=>loadQuote(h.sym))).then(()=>render())},60000);
+
+render();loadFx();refreshAll();
+</script>
+</body>
+</html>
