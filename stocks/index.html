@@ -264,8 +264,8 @@ async function loadKR(){
 }
 async function loadKRInfo(sym){
   if(krInfo[sym])return krInfo[sym];
-  try{const j=await relay('info='+sym);krInfo[sym]=j||{};newsCache[sym]=(j.news||[]).map(n=>({headline:n.headline,url:n.url,date:n.date,source:n.source,summary:n.summary}))}catch(e){krInfo[sym]={}}
-  return krInfo[sym];
+  try{const j=await relay('info='+sym);if(j&&j.name){krInfo[sym]=j;newsCache[sym]=(j.news||[]).map(n=>({headline:n.headline,url:n.url,date:n.date,source:n.source,summary:n.summary}))}}catch(e){}
+  return krInfo[sym]||{};
 }
 async function loadQuote(sym){try{const q=await fh('quote?symbol='+sym);quotes[sym]=q&&q.c?{c:q.c,pc:q.pc}:{missing:true}}catch(e){status(e.message,false)}}
 async function loadMetric(sym){if(isKR(sym))return {};if(metrics[sym])return metrics[sym];try{const m=await fh('stock/metric?symbol='+sym+'&metric=all');metrics[sym]=m.metric||{}}catch(e){metrics[sym]={}}return metrics[sym]}
@@ -360,7 +360,8 @@ function metricsHtml(h,c){
     const i=(krInfo[s]||{}).info||{};const g=k=>i[k]||'—';
     const hi=parseFloat(String(i['52주 최고']||'').replace(/,/g,'')),lo=parseFloat(String(i['52주 최저']||'').replace(/,/g,''));
     const pos=c&&hi>lo?Math.min(100,Math.max(0,(c-lo)/(hi-lo)*100)):null;
-    return `<div class="metrics"><div><span>PER</span><b>${esc(g('PER'))}</b></div><div><span>PBR</span><b>${esc(g('PBR'))}</b></div><div><span>시가총액</span><b>${esc(g('시총'))}</b></div><div><span>배당수익률</span><b>${esc(g('배당수익률'))}</b></div><div><span>외국인 소진율</span><b>${esc(g('외인소진율'))}</b></div></div>
+    const keys=(krInfo[s]||{}).type==='etf'?[['기초지수','기초지수'],['펀드보수','펀드보수'],['NAV','NAV'],['최근 1년 수익률','1년 수익률'],['운용사','운용사']]:[['PER','PER'],['PBR','PBR'],['시총','시가총액'],['배당수익률','배당수익률'],['외인소진율','외국인 소진율']];
+    return `<div class="metrics">${keys.map(([k,l])=>`<div><span>${l}</span><b>${esc(g(k))}</b></div>`).join('')}</div>
     ${pos!=null?`<div><div class="label" style="margin-bottom:6px">52주 범위 중 현재 위치</div><div class="range"><i style="left:calc(${pos}% - 1px)"></i></div><div class="rangelbl"><span>${won(lo)}</span><span>${won(hi)}</span></div></div>`:''}`;
   }
   const m=metrics[s]||{};const hi=m['52WeekHigh'],lo=m['52WeekLow'];
@@ -561,7 +562,7 @@ $('keyForm').addEventListener('submit',e=>{
   refreshAll();render();
 });
 $('clearKeys').onclick=()=>{fhKey='';anKey='';krRelay='';store.set('fh_key','');store.set('an_key','');store.set('kr_relay','');if(ws){ws.onclose=null;ws.close();ws=null}status('연결 전',false);showSettings(true);render()};
-$('refresh').onclick=()=>{for(const k in newsCache)delete newsCache[k];refreshAll()};
+$('refresh').onclick=()=>{for(const k in newsCache)delete newsCache[k];for(const k in krInfo)delete krInfo[k];refreshAll()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAll()});
 setInterval(()=>{if(document.visibilityState!=='visible')return;const j=[loadKR()];if(fhKey)j.push(...[...usSyms(),'SPY','QQQ','DIA'].map(loadQuote));Promise.all(j).then(render)},60000);
 

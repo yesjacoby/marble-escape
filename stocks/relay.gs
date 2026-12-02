@@ -15,6 +15,10 @@ function num(s) {
   return isNaN(n) ? null : n;
 }
 
+function unent(s) {
+  return String(s || '').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+
 function fetchAllJson(urls) {
   if (!urls.length) return [];
   const rs = UrlFetchApp.fetchAll(urls.map(u => ({ url: u, headers: UA, muteHttpExceptions: true })));
@@ -55,7 +59,7 @@ function doGet(e) {
     const news = [];
     (Array.isArray(nw) ? nw : []).forEach(g => (g.items || []).forEach(n => news.push({
       date: String(n.datetime || '').replace(/^(\d{4})(\d{2})(\d{2}).*/, '$1-$2-$3'),
-      source: n.officeName, headline: n.title, summary: (n.body || '').slice(0, 300),
+      source: n.officeName, headline: unent(n.title), summary: unent(n.body).slice(0, 300),
       url: 'https://n.news.naver.com/mnews/article/' + n.officeId + '/' + n.articleId
     })));
     out = {
