@@ -76,7 +76,12 @@ button.danger{color:var(--up)}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 form{display:grid;gap:10px}
-.fields{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px}
+.lots{display:grid;gap:4px;font-size:13px;font-family:var(--mono)}
+.lot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg);border-radius:4px;padding:6px 10px}
+.lot span:first-child{flex:1;min-width:0}
+.lot button{padding:4px 10px;font-size:12px}
 .fields label,.kf label{display:grid;gap:4px;font-size:12px;color:var(--muted);min-width:0}
 input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);font-family:var(--mono);font-size:15px}
 .empty{text-align:center;color:var(--muted);padding:24px 12px;border:1px dashed var(--line);border-radius:6px;font-size:14px}
@@ -116,7 +121,7 @@ input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px
 .sub{font-size:13px;font-weight:500;color:var(--muted);margin:0 0 6px}
 .spinner{font-family:var(--mono);font-size:13px;color:var(--muted)}
 .kf{display:grid;gap:10px}
-@media (max-width:560px){.debate{grid-template-columns:1fr}.fields{grid-template-columns:1fr 1fr}.fields label:first-child{grid-column:1/-1}.big{font-size:28px}.brief li{grid-template-columns:64px 1fr}}
+@media (max-width:560px){.debate{grid-template-columns:1fr}.fields{grid-template-columns:1fr 1fr}.big{font-size:28px}.brief li{grid-template-columns:64px 1fr}}
 </style>
 </head>
 <body>
@@ -174,8 +179,12 @@ input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px
       <div class="fields">
         <label>티커<input id="fSym" placeholder="AAPL" autocapitalize="characters" required></label>
         <label>수량<input id="fQty" type="number" step="any" min="0" inputmode="decimal" placeholder="10" required></label>
-        <label>평균 단가($)<input id="fAvg" type="number" step="any" min="0" inputmode="decimal" placeholder="180.50" required></label>
+        <label>평균 단가<input id="fAvg" type="number" step="any" min="0" inputmode="decimal" placeholder="216.60" required></label>
+        <label>단가 통화<select id="fCur"><option value="USD">달러($)</option><option value="KRW">원(₩)</option></select></label>
+        <label>계좌<input id="fAcct" list="acctList" placeholder="미래에셋"></label>
+        <datalist id="acctList"><option value="미래에셋"><option value="토스"></datalist>
       </div>
+      <div class="note">같은 종목을 여러 계좌에 갖고 있으면 계좌마다 따로 넣으세요. 합쳐서 계산하고 회의도 합친 기준으로 해요. 원화 평단은 입력한 날 환율로 달러로 바꿔 저장해요.</div>
       <div class="toolbar"><button class="primary" type="submit" id="addBtn">추가</button><button type="button" id="cancelEdit" hidden>취소</button></div>
       <div class="err" id="err" aria-live="polite"></div>
     </form>
@@ -203,6 +212,13 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ymd=d=>d.toISOString().slice(0,10);
 const save=()=>store.set('holdings',holdings);
+const syms=()=>[...new Set(holdings.map(h=>h.sym))];
+// 같은 종목의 계좌별 보유분을 합친다: 수량 합, 평단은 수량 가중 평균
+function positions(){
+  const map=new Map();
+  holdings.forEach((h,i)=>{const p=map.get(h.sym)||{sym:h.sym,qty:0,cost:0,lots:[]};p.qty+=h.qty;p.cost+=h.qty*h.avg;p.lots.push({...h,i});map.set(h.sym,p)});
+  return [...map.values()].map(p=>({...p,avg:p.qty?p.cost/p.qty:0}));
+}
 function status(t,live){$('statusText').textContent=t;$('dot').classList.toggle('live',!!live)}
 
 async function fh(path){
@@ -223,7 +239,7 @@ async function loadNews(sym,days=7){
 }
 async function loadEarnings(){
   const to=new Date(Date.now()+21*864e5);
-  await Promise.all(holdings.map(async h=>{try{const e=await fh(`calendar/earnings?symbol=${h.sym}&from=${ymd(new Date())}&to=${ymd(to)}`);earnings[h.sym]=(e.earningsCalendar||[])[0]||null}catch(_){}}));
+  await Promise.all(syms().map(async s=>{const h={sym:s};try{const e=await fh(`calendar/earnings?symbol=${h.sym}&from=${ymd(new Date())}&to=${ymd(to)}`);earnings[h.sym]=(e.earningsCalendar||[])[0]||null}catch(_){}}));
 }
 async function loadFx(){try{const j=await (await fetch('https://open.er-api.com/v6/latest/USD')).json();krw=j.rates&&j.rates.KRW||null}catch(e){}render()}
 
@@ -231,20 +247,20 @@ async function refreshAll(){
   if(!fhKey){render();return}
   status('불러오는 중',false);
   const idx=['SPY','QQQ','DIA'];
-  await Promise.all([...holdings.map(h=>h.sym),...idx].map(loadQuote));
+  await Promise.all([...syms(),...idx].map(loadQuote));
   render();
   try{const s=await fh('stock/market-status?exchange=US');marketText=s.isOpen?'장 열림':(s.session==='pre-market'?'프리마켓':s.session==='post-market'?'애프터마켓':'장 마감')}catch(e){}
   connectWs();
   await loadEarnings();
-  await Promise.all(holdings.map(h=>loadNews(h.sym,2)));
+  await Promise.all(syms().map(s=>loadNews(s,2)));
   renderBrief();
 }
 
 function connectWs(){
   if(!fhKey||!holdings.length)return;
-  if(ws&&ws.readyState<=1){if(ws.readyState===1)holdings.forEach(h=>ws.send(JSON.stringify({type:'subscribe',symbol:h.sym})));return}
+  if(ws&&ws.readyState<=1){if(ws.readyState===1)syms().forEach(s=>ws.send(JSON.stringify({type:'subscribe',symbol:s})));return}
   ws=new WebSocket('wss://ws.finnhub.io?token='+encodeURIComponent(fhKey));
-  ws.onopen=()=>{holdings.forEach(h=>ws.send(JSON.stringify({type:'subscribe',symbol:h.sym})));status('실시간 · '+(marketText||'연결됨'),true)};
+  ws.onopen=()=>{syms().forEach(s=>ws.send(JSON.stringify({type:'subscribe',symbol:s})));status('실시간 · '+(marketText||'연결됨'),true)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
     if(m.type!=='trade'||!m.data)return;const last={};m.data.forEach(t=>last[t.s]=t.p);
     for(const s in last){const q=quotes[s]||(quotes[s]={pc:null});const prev=q.c;q.c=last[s];flash(s,prev,q.c)}
@@ -263,11 +279,11 @@ function totals(){
 function renderBrief(){
   const idx=[['SPY','S&P500'],['QQQ','나스닥100'],['DIA','다우']].map(([s,n])=>{const q=quotes[s];return q&&q.c&&q.pc?`${n} <span class="${cls(q.c-q.pc)}">${pct((q.c/q.pc-1)*100)}</span>`:null}).filter(Boolean);
   $('bMarket').innerHTML=idx.length?idx.join(' · '):(fhKey?'—':'설정에서 Finnhub 키를 넣어 주세요');
-  const mine=holdings.map(h=>{const q=quotes[h.sym];return q&&q.c&&q.pc?`${h.sym} <span class="${cls(q.c-q.pc)}">${pct((q.c/q.pc-1)*100)}</span>`:null}).filter(Boolean);
+  const mine=positions().map(h=>{const q=quotes[h.sym];return q&&q.c&&q.pc?`${h.sym} <span class="${cls(q.c-q.pc)}">${pct((q.c/q.pc-1)*100)}</span>`:null}).filter(Boolean);
   $('bMine').innerHTML=mine.length?mine.join(' · '):'—';
-  const sch=holdings.map(h=>earnings[h.sym]?`${h.sym} 실적 ${earnings[h.sym].date}`:null).filter(Boolean);
+  const sch=positions().map(h=>earnings[h.sym]?`${h.sym} 실적 ${earnings[h.sym].date}`:null).filter(Boolean);
   $('bSched').textContent=sch.length?sch.join(', '):(holdings.length?'3주 안에 내 종목 실적 발표 없음':'—');
-  const nn=holdings.map(h=>{const n=(newsCache[h.sym]||[])[0];return n?`<div>[${h.sym}] <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a></div>`:null}).filter(Boolean);
+  const nn=positions().map(h=>{const n=(newsCache[h.sym]||[])[0];return n?`<div>[${h.sym}] <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.headline)}</a></div>`:null}).filter(Boolean);
   $('bNews').innerHTML=nn.length?nn.join(''):'—';
 }
 
@@ -285,7 +301,7 @@ function renderRows(){
   const rows=$('rows');
   if(!holdings.length){rows.innerHTML=`<div class="empty"><b>아직 종목이 없어요</b>아래에 티커·수량·평균 단가를 넣으면 실시간으로 손익을 계산해요.</div>`;return}
   const open=new Set([...rows.querySelectorAll('details[open]')].map(d=>d.dataset.sym));
-  rows.innerHTML=holdings.map((h,i)=>{
+  rows.innerHTML=positions().map(h=>{
     const q=quotes[h.sym]||{};const c=q.c;const d=c&&q.pc?c-q.pc:null;const dp=d!=null?d/q.pc*100:null;
     const pl=c?(c-h.avg)*h.qty:null;const plp=c?(c/h.avg-1)*100:null;
     const m=metrics[h.sym]||{};const hi=m['52WeekHigh'],lo=m['52WeekLow'];
@@ -293,7 +309,7 @@ function renderRows(){
     const pe=m.peTTM??m.peBasicExclExtraTTM;const cap=m.marketCapitalization;
     return `<details class="row" data-sym="${h.sym}" ${open.has(h.sym)?'open':''}>
       <summary>
-        <div><div class="sym">${h.sym}</div><div class="qty">${h.qty}주 · 평단 ${usd(h.avg)}</div></div>
+        <div><div class="sym">${h.sym}</div><div class="qty">${+h.qty.toFixed(4)}주 · 평단 ${usd(h.avg)}${h.lots.length>1?` · 계좌 ${h.lots.length}개 합산`:''}</div></div>
         <div><div class="px ${flashes[h.sym]||''}" data-px="${h.sym}">${c?usd(c):(q.missing?'티커 확인':'…')}</div>
         <div class="chg ${cls(d)}">${d!=null?(d>0?'▲':d<0?'▼':'')+' '+Math.abs(d).toFixed(2)+' ('+pct(dp)+')':''}</div></div>
         <div class="pl"><span>평가 ${c?usd(c*h.qty):'—'}</span><span class="${cls(pl)}">${pl!=null?signed(pl)+' ('+pct(plp)+')':''}</span></div>
@@ -312,9 +328,8 @@ function renderRows(){
           <a href="https://www.tradingview.com/symbols/${h.sym}/" target="_blank" rel="noopener">TradingView</a>
           <span style="flex:1"></span>
           <button type="button" data-meet="${h.sym}">회의</button>
-          <button type="button" data-edit="${i}">수정</button>
-          <button type="button" class="danger" data-del="${i}">삭제</button>
         </div>
+        <div class="lots">${h.lots.map(l=>{const lp=c?(c-l.avg)*l.qty:null;return `<div class="lot"><span>${esc(l.acct||'계좌 미지정')} · ${l.qty}주 · 평단 ${usd(l.avg)}${l.avgKrw?` (₩${Math.round(l.avgKrw).toLocaleString('ko-KR')})`:''}</span><span class="${cls(lp)}">${lp!=null?signed(lp):''}</span><button type="button" data-edit="${l.i}">수정</button><button type="button" class="danger" data-del="${l.i}">삭제</button></div>`}).join('')}</div>
       </div>
     </details>`}).join('');
 }
@@ -323,7 +338,7 @@ function renderRows(){
 function renderTabs(){
   if(!holdings.length){$('meetTabs').innerHTML='';$('meetBtn').disabled=true;$('meetInfo').textContent='종목을 추가하면 회의를 열 수 있어요.';$('meetOut').innerHTML='';return}
   if(!holdings.some(h=>h.sym===selected))selected=holdings[0].sym;
-  $('meetTabs').innerHTML=holdings.map(h=>`<button type="button" class="tk" data-tab="${h.sym}" aria-pressed="${h.sym===selected}">${h.sym}</button>`).join('');
+  $('meetTabs').innerHTML=positions().map(h=>`<button type="button" class="tk" data-tab="${h.sym}" aria-pressed="${h.sym===selected}">${h.sym}</button>`).join('');
   $('meetBtn').disabled=!anKey||!fhKey||meetBusy;
   const m=meetings[selected];
   $('meetInfo').textContent=!anKey?'설정에서 Anthropic API 키를 넣으면 회의를 열 수 있어요.':m?`마지막 회의 ${new Date(m.at).toLocaleString('ko-KR')} · 다시 누르면 새로 열어요.`:'아직 회의 기록이 없어요. 회의 한 번에 약 100원(추정)이 크레딧에서 나가요.';
@@ -349,7 +364,7 @@ function meetingHtml(m){
 }
 
 function riskChecks(sym,m,earn){
-  const {value}=totals();const h=holdings.find(x=>x.sym===sym);const q=quotes[sym]||{};
+  const {value}=totals();const h=positions().find(x=>x.sym===sym);const q=quotes[sym]||{};
   const w=value&&q.c?q.c*h.qty/value*100:null;
   const ind={};holdings.forEach(x=>{const p=profiles[x.sym]||{};const k=p.finnhubIndustry||'기타';const qq=quotes[x.sym];if(qq&&qq.c)ind[k]=(ind[k]||0)+qq.c*x.qty});
   const top=Object.entries(ind).sort((a,b)=>b[1]-a[1])[0];const topW=top&&value?top[1]/value*100:null;
@@ -388,9 +403,9 @@ async function runMeeting(){
   const out=$('meetOut');out.innerHTML='<div class="spinner">자료 모으는 중…</div>';
   try{
     const [m,prof,news]=await Promise.all([loadMetric(sym),loadProfile(sym),loadNews(sym,7)]);
-    await Promise.all(holdings.map(h=>loadProfile(h.sym)));
+    await Promise.all(syms().map(loadProfile));
     let rec=[];try{rec=(await fh('stock/recommendation?symbol='+sym)).slice(0,2)}catch(_){}
-    const q=quotes[sym]||{};const h=holdings.find(x=>x.sym===sym);
+    const q=quotes[sym]||{};const h=positions().find(x=>x.sym===sym);
     const pick=k=>m[k]!=null?m[k]:undefined;
     const data={
       ticker:sym,name:prof.name,industry:prof.finnhubIndustry,
@@ -439,21 +454,23 @@ $('rows').addEventListener('click',e=>{
   const t=e.target,del=t.dataset.del,ed=t.dataset.edit,mt=t.dataset.meet;
   if(mt){selected=mt;store.set('meet_sel',mt);renderTabs();$('meetBtn').scrollIntoView({behavior:'smooth',block:'center'});return}
   if(del!=null){
-    if(t.dataset.armed){const s=holdings[del].sym;holdings.splice(del,1);save();if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'unsubscribe',symbol:s}));render()}
+    if(t.dataset.armed){const s=holdings[del].sym;holdings.splice(del,1);save();if(ws&&ws.readyState===1&&!syms().includes(s))ws.send(JSON.stringify({type:'unsubscribe',symbol:s}));render()}
     else{t.dataset.armed='1';t.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='삭제'}},3000)}
   }
-  if(ed!=null){const h=holdings[ed];editing=+ed;$('fSym').value=h.sym;$('fQty').value=h.qty;$('fAvg').value=h.avg;$('addBtn').textContent='저장';$('formTitle').textContent='종목 수정';$('cancelEdit').hidden=false;$('fSym').focus()}
+  if(ed!=null){const h=holdings[ed];editing=+ed;$('fSym').value=h.sym;$('fQty').value=h.qty;$('fCur').value=h.avgKrw?'KRW':'USD';$('fAvg').value=h.avgKrw||h.avg;$('fAcct').value=h.acct||'';$('addBtn').textContent='저장';$('formTitle').textContent='종목 수정';$('cancelEdit').hidden=false;$('fSym').focus()}
 });
 function resetForm(){editing=null;$('addForm').reset();$('addBtn').textContent='추가';$('formTitle').textContent='종목 추가';$('cancelEdit').hidden=true;$('err').textContent=''}
 $('cancelEdit').onclick=resetForm;
 $('addForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const sym=$('fSym').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g,'');
-  const qty=parseFloat($('fQty').value),avg=parseFloat($('fAvg').value);
-  if(!sym||!(qty>0)||!(avg>0)){$('err').textContent='티커, 수량, 평균 단가를 모두 넣어 주세요.';return}
-  if(editing!=null)holdings[editing]={sym,qty,avg};
-  else if(holdings.some(h=>h.sym===sym)){$('err').textContent=sym+'는 이미 있어요. 목록에서 수정을 눌러 주세요.';return}
-  else holdings.push({sym,qty,avg});
+  const qty=parseFloat($('fQty').value),raw=parseFloat($('fAvg').value),cur=$('fCur').value,acct=$('fAcct').value.trim();
+  if(!sym||!(qty>0)||!(raw>0)){$('err').textContent='티커, 수량, 평균 단가를 모두 넣어 주세요.';return}
+  if(cur==='KRW'&&!krw){$('err').textContent='환율을 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';return}
+  const lot=cur==='KRW'?{sym,qty,avg:+(raw/krw).toFixed(4),avgKrw:raw,fx:krw,acct}:{sym,qty,avg:raw,acct};
+  const dup=holdings.findIndex((h,i)=>i!==editing&&h.sym===sym&&(h.acct||'')===acct);
+  if(dup>=0){$('err').textContent=`${sym} ${acct||'계좌 미지정'}은 이미 있어요. 목록에서 수정을 눌러 주세요.`;return}
+  if(editing!=null)holdings[editing]=lot; else holdings.push(lot);
   save();resetForm();render();
   if(fhKey){await loadQuote(sym);render();connectWs()}
 });
@@ -471,7 +488,7 @@ $('keyForm').addEventListener('submit',e=>{
 $('clearKeys').onclick=()=>{fhKey='';anKey='';store.set('fh_key','');store.set('an_key','');if(ws){ws.onclose=null;ws.close();ws=null}status('연결 전',false);showSettings(true);render()};
 $('refresh').onclick=()=>{for(const k in newsCache)delete newsCache[k];refreshAll()};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAll()});
-setInterval(()=>{if(document.visibilityState==='visible'&&fhKey)Promise.all([...holdings.map(h=>h.sym),'SPY','QQQ','DIA'].map(loadQuote)).then(render)},60000);
+setInterval(()=>{if(document.visibilityState==='visible'&&fhKey)Promise.all([...syms(),'SPY','QQQ','DIA'].map(loadQuote)).then(render)},60000);
 
 if(!fhKey||!anKey)showSettings(true);
 render();loadFx();refreshAll();
