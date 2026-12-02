@@ -312,9 +312,9 @@ function render(){
 
 function renderAccts(){
   const g=new Map();
-  holdings.forEach(h=>{const k=acctLabel(h);const a=g.get(k)||{k,type:h.type||'일반',value:0,cost:0,n:new Set()};const q=quotes[h.sym];if(q&&q.c){a.value+=q.c*h.qty;a.cost+=h.avg*h.qty}a.n.add(h.sym);g.set(k,a)});
+  holdings.forEach(h=>{const k=acctLabel(h);const a=g.get(k)||{k,show:[h.broker||h.acct,h.name].filter(Boolean).join(' · ')||'계좌 미지정',type:h.type||'일반',value:0,cost:0,n:new Set()};const q=quotes[h.sym];if(q&&q.c){a.value+=q.c*h.qty;a.cost+=h.avg*h.qty}a.n.add(h.sym);g.set(k,a)});
   $('acctCard').hidden=g.size<2;
-  $('accts').innerHTML=[...g.values()].sort((a,b)=>b.value-a.value).map(a=>{const pl=a.value-a.cost;return `<div class="acct"><span>${esc(a.k)}${a.type!=='일반'?`<span class="tag">${esc(a.type)}</span>`:''}</span><span class="v">${usd(a.value)}</span><span class="s">${a.n.size}종목</span><span class="v ${cls(pl)}" style="font-size:12px">${a.cost?signed(pl)+' ('+pct(pl/a.cost*100)+')':'—'}</span></div>`}).join('');
+  $('accts').innerHTML=[...g.values()].sort((a,b)=>b.value-a.value).map(a=>{const pl=a.value-a.cost;return `<div class="acct"><span>${esc(a.show)}${a.type!=='일반'?`<span class="tag">${esc(a.type)}</span>`:''}</span><span class="v">${usd(a.value)}</span><span class="s">${a.n.size}종목</span><span class="v ${cls(pl)}" style="font-size:12px">${a.cost?signed(pl)+' ('+pct(pl/a.cost*100)+')':'—'}</span></div>`}).join('');
 }
 
 function renderRows(){
