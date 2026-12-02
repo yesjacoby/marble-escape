@@ -78,6 +78,11 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 form{display:grid;gap:10px}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
 select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--ink);font:inherit;font-size:15px}
+.accts{display:grid;gap:6px}
+.acct{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:8px 10px;background:var(--bg);border-radius:4px;font-size:14px}
+.acct .tag{font-size:11px;padding:1px 6px;border-radius:3px;background:var(--accent-soft);color:var(--accent);margin-left:6px}
+.acct .v{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+.acct .s{font-size:12px;color:var(--muted)}
 .lots{display:grid;gap:4px;font-size:13px;font-family:var(--mono)}
 .lot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg);border-radius:4px;padding:6px 10px}
 .lot span:first-child{flex:1;min-width:0}
@@ -162,6 +167,11 @@ input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px
     </ul>
   </section>
 
+  <section class="card" id="acctCard" hidden>
+    <h2>계좌별</h2>
+    <div class="accts" id="accts"></div>
+  </section>
+
   <div class="rows" id="rows"></div>
 
   <section class="card meet">
@@ -181,8 +191,10 @@ input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:4px
         <label>수량<input id="fQty" type="number" step="any" min="0" inputmode="decimal" placeholder="10" required></label>
         <label>평균 단가<input id="fAvg" type="number" step="any" min="0" inputmode="decimal" placeholder="216.60" required></label>
         <label>단가 통화<select id="fCur"><option value="USD">달러($)</option><option value="KRW">원(₩)</option></select></label>
-        <label>계좌<input id="fAcct" list="acctList" placeholder="미래에셋"></label>
-        <datalist id="acctList"><option value="미래에셋"><option value="토스"></datalist>
+        <label>증권사<input id="fBroker" list="brokerList" placeholder="미래에셋"></label>
+        <datalist id="brokerList"><option value="미래에셋"><option value="토스"><option value="키움"><option value="삼성"><option value="한국투자"><option value="NH"><option value="KB"></datalist>
+        <label>계좌 종류<select id="fType"><option>일반</option><option>연금저축</option><option>IRP</option><option>ISA</option></select></label>
+        <label>계좌 이름(선택)<input id="fName" placeholder="예: 해외주식 메인"></label>
       </div>
       <div class="note">같은 종목을 여러 계좌에 갖고 있으면 계좌마다 따로 넣으세요. 합쳐서 계산하고 회의도 합친 기준으로 해요. 원화 평단은 입력한 날 환율로 달러로 바꿔 저장해요.</div>
       <div class="toolbar"><button class="primary" type="submit" id="addBtn">추가</button><button type="button" id="cancelEdit" hidden>취소</button></div>
@@ -212,6 +224,7 @@ const cls=n=>n>0?'up':n<0?'down':'';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ymd=d=>d.toISOString().slice(0,10);
 const save=()=>store.set('holdings',holdings);
+const acctLabel=l=>{const b=l.broker||l.acct||'';const t=l.type&&l.type!=='일반'?l.type:'';const parts=[b,t,l.name].filter(Boolean);return parts.length?parts.join(' · '):'계좌 미지정'};
 const syms=()=>[...new Set(holdings.map(h=>h.sym))];
 // 같은 종목의 계좌별 보유분을 합친다: 수량 합, 평단은 수량 가중 평균
 function positions(){
@@ -294,7 +307,14 @@ function render(){
   const base=value-day;
   $('tDay').innerHTML=haveDay?`<span class="${cls(day)}">${signed(day)} (${pct(base?day/base*100:0)})</span>`:'—';
   $('tAll').innerHTML=cost?`<span class="${cls(all)}">${signed(all)} (${pct(all/cost*100)})</span>`+(krw?`<br><span class="${cls(all)}" style="font-size:13px">${(all>0?'+':'')+won(all*krw)}</span>`:''):'—';
-  renderBrief();renderRows();renderTabs();
+  renderBrief();renderAccts();renderRows();renderTabs();
+}
+
+function renderAccts(){
+  const g=new Map();
+  holdings.forEach(h=>{const k=acctLabel(h);const a=g.get(k)||{k,type:h.type||'일반',value:0,cost:0,n:new Set()};const q=quotes[h.sym];if(q&&q.c){a.value+=q.c*h.qty;a.cost+=h.avg*h.qty}a.n.add(h.sym);g.set(k,a)});
+  $('acctCard').hidden=g.size<2;
+  $('accts').innerHTML=[...g.values()].sort((a,b)=>b.value-a.value).map(a=>{const pl=a.value-a.cost;return `<div class="acct"><span>${esc(a.k)}${a.type!=='일반'?`<span class="tag">${esc(a.type)}</span>`:''}</span><span class="v">${usd(a.value)}</span><span class="s">${a.n.size}종목</span><span class="v ${cls(pl)}" style="font-size:12px">${a.cost?signed(pl)+' ('+pct(pl/a.cost*100)+')':'—'}</span></div>`}).join('');
 }
 
 function renderRows(){
@@ -329,7 +349,7 @@ function renderRows(){
           <span style="flex:1"></span>
           <button type="button" data-meet="${h.sym}">회의</button>
         </div>
-        <div class="lots">${h.lots.map(l=>{const lp=c?(c-l.avg)*l.qty:null;return `<div class="lot"><span>${esc(l.acct||'계좌 미지정')} · ${l.qty}주 · 평단 ${usd(l.avg)}${l.avgKrw?` (₩${Math.round(l.avgKrw).toLocaleString('ko-KR')})`:''}</span><span class="${cls(lp)}">${lp!=null?signed(lp):''}</span><button type="button" data-edit="${l.i}">수정</button><button type="button" class="danger" data-del="${l.i}">삭제</button></div>`}).join('')}</div>
+        <div class="lots">${h.lots.map(l=>{const lp=c?(c-l.avg)*l.qty:null;return `<div class="lot"><span>${esc(acctLabel(l))} · ${l.qty}주 · 평단 ${usd(l.avg)}${l.avgKrw?` (₩${Math.round(l.avgKrw).toLocaleString('ko-KR')})`:''}</span><span class="${cls(lp)}">${lp!=null?signed(lp):''}</span><button type="button" data-edit="${l.i}">수정</button><button type="button" class="danger" data-del="${l.i}">삭제</button></div>`}).join('')}</div>
       </div>
     </details>`}).join('');
 }
@@ -457,19 +477,19 @@ $('rows').addEventListener('click',e=>{
     if(t.dataset.armed){const s=holdings[del].sym;holdings.splice(del,1);save();if(ws&&ws.readyState===1&&!syms().includes(s))ws.send(JSON.stringify({type:'unsubscribe',symbol:s}));render()}
     else{t.dataset.armed='1';t.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='삭제'}},3000)}
   }
-  if(ed!=null){const h=holdings[ed];editing=+ed;$('fSym').value=h.sym;$('fQty').value=h.qty;$('fCur').value=h.avgKrw?'KRW':'USD';$('fAvg').value=h.avgKrw||h.avg;$('fAcct').value=h.acct||'';$('addBtn').textContent='저장';$('formTitle').textContent='종목 수정';$('cancelEdit').hidden=false;$('fSym').focus()}
+  if(ed!=null){const h=holdings[ed];editing=+ed;$('fSym').value=h.sym;$('fQty').value=h.qty;$('fCur').value=h.avgKrw?'KRW':'USD';$('fAvg').value=h.avgKrw||h.avg;$('fBroker').value=h.broker||h.acct||'';$('fType').value=h.type||'일반';$('fName').value=h.name||'';$('addBtn').textContent='저장';$('formTitle').textContent='종목 수정';$('cancelEdit').hidden=false;$('fSym').focus()}
 });
 function resetForm(){editing=null;$('addForm').reset();$('addBtn').textContent='추가';$('formTitle').textContent='종목 추가';$('cancelEdit').hidden=true;$('err').textContent=''}
 $('cancelEdit').onclick=resetForm;
 $('addForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const sym=$('fSym').value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g,'');
-  const qty=parseFloat($('fQty').value),raw=parseFloat($('fAvg').value),cur=$('fCur').value,acct=$('fAcct').value.trim();
+  const qty=parseFloat($('fQty').value),raw=parseFloat($('fAvg').value),cur=$('fCur').value,broker=$('fBroker').value.trim(),type=$('fType').value,name=$('fName').value.trim();const acc={broker,type,name};const key=acctLabel(acc);
   if(!sym||!(qty>0)||!(raw>0)){$('err').textContent='티커, 수량, 평균 단가를 모두 넣어 주세요.';return}
   if(cur==='KRW'&&!krw){$('err').textContent='환율을 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';return}
-  const lot=cur==='KRW'?{sym,qty,avg:+(raw/krw).toFixed(4),avgKrw:raw,fx:krw,acct}:{sym,qty,avg:raw,acct};
-  const dup=holdings.findIndex((h,i)=>i!==editing&&h.sym===sym&&(h.acct||'')===acct);
-  if(dup>=0){$('err').textContent=`${sym} ${acct||'계좌 미지정'}은 이미 있어요. 목록에서 수정을 눌러 주세요.`;return}
+  const lot=cur==='KRW'?{sym,qty,avg:+(raw/krw).toFixed(4),avgKrw:raw,fx:krw,...acc}:{sym,qty,avg:raw,...acc};
+  const dup=holdings.findIndex((h,i)=>i!==editing&&h.sym===sym&&acctLabel(h)===key);
+  if(dup>=0){$('err').textContent=`${sym} ${key}은 이미 있어요. 목록에서 수정을 눌러 주세요.`;return}
   if(editing!=null)holdings[editing]=lot; else holdings.push(lot);
   save();resetForm();render();
   if(fhKey){await loadQuote(sym);render();connectWs()}
